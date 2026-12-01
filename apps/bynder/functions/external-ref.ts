@@ -1,9 +1,12 @@
-import type { FunctionEventHandler as EventHandler } from "@contentful/node-apps-toolkit";
-import { getAsset, getBynderAccessToken } from "./Utils/bynderUtils";
+import { FunctionEventHandler as EventHandler, FunctionTypeEnum } from "@contentful/node-apps-toolkit";
+import { getAsset, getAssetStreamingLinks, getBynderAccessToken } from "./Utils/bynderUtils";
 import { createSchema, createYoga } from "graphql-yoga";
 import { GraphQLError } from "graphql";
 import { DateTimeResolver, JSONResolver } from "graphql-scalars";
-import { Asset, BynderFunctionEventContext } from "./types";
+import { Asset, BynderFunctionEventContext, StreamingLinks } from "./types";
+
+const hasStreamingLinks = (links?: StreamingLinks | null): links is StreamingLinks =>
+  Boolean(links?.hls || links?.dash || links?.embedCode);
 
 /*
  * We define our GraphQL schema for output here.
@@ -45,6 +48,34 @@ type MediaItems {
   active: Boolean
   "Focus point coordinates for cropping and transformations"
   focusPoint: JSON
+}
+
+"""
+Adaptive Video Streaming links for a public video with AVS enabled
+"""
+type StreamingLinks {
+  "HLS manifest URL (.m3u8)"
+  hls: String
+  "DASH manifest URL (.mpd)"
+  dash: String
+  "Bynder video player HTML embed code"
+  embedCode: String
+}
+
+"""
+The file the editor picked in the Compact View (SingleSelectFile mode)
+"""
+type SelectedFile {
+  "URL of the chosen derivative or stream (for an AVS embed pick, the HLS link)"
+  url: String
+  "Bynder video player HTML, set only when the editor picked AVS Embed code"
+  embedCode: String
+  "Width in pixels, when known"
+  width: Int
+  "Height in pixels, when known"
+  height: Int
+  "File size in bytes, when known (Float: video files can exceed the 32-bit Int limit)"
+  fileSize: Float
 }
 
 """
@@ -93,6 +124,10 @@ type Asset {
   thumbnails: JSON
   "Preview URLs for video assets"
   videoPreviewURLs: [String]
+  "Adaptive Video Streaming links (videos only; null when not public or AVS is off)"
+  streamingLinks: StreamingLinks
+  "The file the editor picked (stored in Contentful, not fetched from Bynder); null in MultiSelect mode"
+  selectedFile: SelectedFile
   "Custom text metadata properties"
   textMetaproperties: [String]
   "User who created the asset"
@@ -151,6 +186,21 @@ const schema = createSchema({
   resolvers: {
     JSON: JSONResolver,
     DateTime: DateTimeResolver,
+    Asset: {
+      // Prefer the links stored in the entry (set by the Compact View and the refresh action).
+      // Only call Bynder when none are stored, and only when a query asks for streamingLinks.
+      streamingLinks: async (parent: Asset, _args, context: BynderFunctionEventContext) => {
+        if (String(parent.type).toLowerCase() !== "video") return null;
+        if (hasStreamingLinks(parent.streamingLinks)) return parent.streamingLinks;
+        if (!context.bynderAccessToken) return null;
+        const links = await getAssetStreamingLinks(
+          context.appInstallationParameters.bynderURL,
+          context.bynderAccessToken,
+          parent.id,
+        );
+        return hasStreamingLinks(links) ? links : null;
+      },
+    },
     Query: {
       asset: async (
         _parent,
@@ -178,7 +228,12 @@ const schema = createSchema({
           assetId,
         );
         if (response.status === 200) {
-          return convertToGraphQLType(response.data);
+          // Bynder doesn't know which file the editor picked, so take it from the stored value.
+          return {
+            ...convertToGraphQLType(response.data),
+            selectedFile: originalAsset.selectedFile ?? null,
+            streamingLinks: originalAsset.streamingLinks ?? null,
+          };
         }
         if (response.status === 404) {
           throw new GraphQLError(
@@ -234,7 +289,7 @@ const yogaGraphQlServer = createYoga({
  * @param context
  * @returns
  */
-const queryHandler: EventHandler<"graphql.query"> = async (
+const queryHandler: EventHandler<FunctionTypeEnum.GraphqlQuery> = async (
   event,
   context: BynderFunctionEventContext,
 ) => {
@@ -291,7 +346,7 @@ const queryHandler: EventHandler<"graphql.query"> = async (
  * @param context
  * @returns
  */
-const fieldMappingHandler: EventHandler<"graphql.field.mapping"> = (
+const fieldMappingHandler: EventHandler<FunctionTypeEnum.GraphqlFieldMapping> = (
   event,
   context,
 ) => {

@@ -18,7 +18,8 @@ function extractThumbnails(asset: any): Record<string, string> {
     // Add all other file types
     Object.entries(asset.files).forEach(([key, value]: [string, any]) => {
       const lowerKey = key.toLowerCase();
-      if (!['webimage', 'thumbnail'].includes(lowerKey) && value?.url) {
+      // UCV 6 adds a placeholder files.adaptiveVideo whose url is the label "Adaptive video", so only keep real URLs
+      if (!['webimage', 'thumbnail'].includes(lowerKey) && /^https?:\/\//.test(value?.url)) {
         thumbnails[key] = value.url;
       }
     });
@@ -29,6 +30,24 @@ function extractThumbnails(asset: any): Record<string, string> {
   }
 
   return thumbnails;
+}
+
+/**
+ * Keep selectedFile.url a link. For an AVS "Embed code" pick, UCV 6 puts the embed HTML in url;
+ * move it to selectedFile.embedCode and use the HLS link as url. Checking "not an http(s) URL"
+ * (rather than matching a specific option) also covers any other non-URL value Bynder may send later.
+ */
+function normalizeSelectedFile(selectedFile: any, streamingLinks: any): any {
+  if (!selectedFile) return selectedFile;
+  const streamUrl = streamingLinks?.hls ?? streamingLinks?.dash ?? null;
+  if (typeof selectedFile.url === 'string' && !/^https?:\/\//.test(selectedFile.url)) {
+    return { ...selectedFile, url: streamUrl, embedCode: selectedFile.url };
+  }
+  // Embed pick stored without a stream link (none available at pick time): fill it once refresh has one.
+  if (selectedFile.url == null && selectedFile.embedCode) {
+    return { ...selectedFile, url: streamUrl };
+  }
+  return selectedFile;
 }
 
 /**
@@ -49,7 +68,7 @@ function extractThumbnails(asset: any): Record<string, string> {
 export function transformAsset(
   asset: any,
   options: {
-    selectedFile?: string | null;
+    selectedFile?: { url?: string; width?: number; height?: number; fileSize?: number } | null;
     existingAsset?: any;
     filterFields?: boolean;
     addSrc?: boolean;
@@ -67,7 +86,8 @@ export function transformAsset(
       : thumbnailsFromSource;
 
   // Determine selectedFile: prefer from options, then existingAsset, then null
-  const finalSelectedFile = selectedFile ?? existingAsset?.selectedFile ?? null;
+  const streamingLinks = asset.streamingLinks ?? existingAsset?.streamingLinks ?? {};
+  const finalSelectedFile = normalizeSelectedFile(selectedFile ?? existingAsset?.selectedFile ?? null, streamingLinks);
 
   // Prefer databaseId when present (avoids storing Base64 from Compact View's id field).
   // Store the id as-is: Bynder uses 8-4-4-16 format; do not convert to standard UUID (8-4-4-4-12)
@@ -91,7 +111,7 @@ export function transformAsset(
     thumbnails,
     original: asset.originalUrl || asset.original || existingAsset?.original || null,
     videoPreviewURLs: asset.previewUrls ?? asset.videoPreviewURLs ?? existingAsset?.videoPreviewURLs ?? [],
-    streamingLinks: asset.streamingLinks ?? asset.streamingLinks ?? existingAsset?.streamingLinks ?? {},
+    streamingLinks,
     textMetaproperties: asset.textMetaproperties || [],
     tags: asset.tags || [],
     dateCreated: asset.dateCreated || asset.createdAt || '',

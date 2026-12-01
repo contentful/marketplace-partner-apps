@@ -129,4 +129,52 @@ describe('transformAsset', () => {
       expect(result.original).toBe('https://api.example.com/original-new.tif');
     });
   });
+
+  describe('selectedFile for AVS embed picks', () => {
+    const streamingLinks = { hls: 'https://x/play-hls2.m3u8', embedCode: '<div bvd-manifest-url="..."></div>' };
+
+    test('moves embed HTML out of url into embedCode and uses the HLS link as url', () => {
+      const result = transformAsset({ ...minimalAsset, type: 'VIDEO', streamingLinks }, { selectedFile: { url: streamingLinks.embedCode } });
+      expect(result.selectedFile).toEqual({ url: 'https://x/play-hls2.m3u8', embedCode: streamingLinks.embedCode });
+    });
+
+    test('leaves normal derivative URLs untouched', () => {
+      const selectedFile = { url: 'https://x/Banner/a.jpg', width: 600, height: 400, fileSize: 1 };
+      expect(transformAsset(minimalAsset, { selectedFile }).selectedFile).toEqual(selectedFile);
+    });
+
+    test('falls back to the DASH link when there is no HLS link', () => {
+      const dashOnly = { dash: 'https://x/play-dash.mpd', embedCode: '<div></div>' };
+      const result = transformAsset({ ...minimalAsset, type: 'VIDEO', streamingLinks: dashOnly }, { selectedFile: { url: '<div></div>' } });
+      expect(result.selectedFile).toEqual({ url: dashOnly.dash, embedCode: '<div></div>' });
+    });
+
+    test('fills a null url on refresh once a stream link is available', () => {
+      const existingAsset = { selectedFile: { url: null, embedCode: '<div></div>' } };
+      const result = transformAsset({ ...minimalAsset, streamingLinks }, { existingAsset });
+      expect(result.selectedFile).toEqual({ url: streamingLinks.hls, embedCode: '<div></div>' });
+    });
+
+    test('fixes an already-stored embed pick on refresh', () => {
+      const existingAsset = { selectedFile: { url: '<div></div>' }, streamingLinks };
+      expect(transformAsset(minimalAsset, { existingAsset }).selectedFile).toEqual({ url: streamingLinks.hls, embedCode: '<div></div>' });
+    });
+  });
+
+  describe('UCV 6 files', () => {
+    test('drops the adaptiveVideo placeholder label but keeps real derivative URLs', () => {
+      const result = transformAsset({
+        ...minimalAsset,
+        files: {
+          webImage: { url: 'https://dam.example.com/webimage.jpg' },
+          mini: { url: 'https://dam.example.com/mini.jpg' },
+          adaptiveVideo: { url: 'Adaptive video' },
+        },
+      });
+      expect(result.thumbnails).toEqual({
+        webimage: 'https://dam.example.com/webimage.jpg',
+        mini: 'https://dam.example.com/mini.jpg',
+      });
+    });
+  });
 });

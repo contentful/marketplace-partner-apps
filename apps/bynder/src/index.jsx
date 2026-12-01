@@ -2,12 +2,13 @@ import pick from 'lodash/pick';
 import { setup } from '@contentful/dam-app-base';
 import { FIELDS_TO_PERSIST } from '../utils/constants';
 import { transformAsset as transformAssetUtil } from '../utils/transformAsset';
+import { mergePickedAssets } from '../utils/mergePickedAssets';
 
 import logo from './logo.svg';
 
 const CTA = 'Select a file on Bynder';
 const BYNDER_BASE_URL = 'https://d8ejoa1fys2rk.cloudfront.net';
-const BYNDER_SDK_URL = `${BYNDER_BASE_URL}/5.0.5/modules/compactview/bynder-compactview-5-latest.js`;
+const BYNDER_SDK_URL = `${BYNDER_BASE_URL}/5.0.5/modules/compactview/bynder-compactview-6-latest.js`;
 
 const FIELD_SELECTION = `
   databaseId
@@ -40,7 +41,14 @@ const FIELD_SELECTION = `
     previewUrls,
     streamingLinks {
       dash,
-      hls
+      hls,
+      embedCode
+    }
+    videoPresets {
+      presetId
+      name
+      format
+      previewUrl
     }
   }
 `;
@@ -140,6 +148,7 @@ function renderDialog(sdk) {
       container: document.getElementById('bynder-compactview'),
       onSuccess,
       selectedAssets: config.selectedAssets,
+      enableDASH: true,
     });
   });
 }
@@ -204,7 +213,8 @@ function validateParameters({ bynderURL, assetTypes }) {
 
 async function customUpdateStateValue({ currentValue, result, config }, updateStateValue) {
   if (config.prefillSelectedAssets === 'Yes') {
-    if (result) await updateStateValue(result);
+    // BYN-24: keep the editor's order instead of the picker's grid order.
+    if (Array.isArray(result)) await updateStateValue(mergePickedAssets(currentValue, result));
   } else {
     if (Array.isArray(result) && result.length > 0) {
       const newValue = [...(currentValue || []), ...result];
