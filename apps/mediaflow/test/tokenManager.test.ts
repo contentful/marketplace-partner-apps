@@ -66,3 +66,10 @@ test('a failed backend response is not used as a token', async () => {
     fetchMock.mockResolvedValueOnce(new Response('Unauthorized', { status: 401 }));
     await expect(getAccessToken()).rejects.toThrow();
 });
+
+test('does not send the space or environment, which the backend reads from the signed headers', async () => {
+    const { getAccessToken } = await load();
+    await getAccessToken();
+    const [, request] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(request.body as string)).toEqual({ noCache: false });
+});
