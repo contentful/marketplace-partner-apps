@@ -22,6 +22,13 @@ export interface BynderTokenResponse {
   token_type?: string;
 }
 
+/** Adaptive Video Streaming links, same shape the Compact View stores. */
+export interface StreamingLinks {
+  dash?: string;
+  hls?: string;
+  embedCode?: string;
+}
+
 export interface Asset {
   id: string;
   name: string;
@@ -44,6 +51,7 @@ export interface Asset {
   watermarked?: boolean;
   thumbnails?: any;
   videoPreviewURLs?: string[];
+  streamingLinks?: StreamingLinks;
   textMetaproperties?: string[];
   userCreated?: string;
   activeOriginalFocusPoint?: any;
