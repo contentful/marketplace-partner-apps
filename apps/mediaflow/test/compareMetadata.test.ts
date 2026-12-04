@@ -57,3 +57,14 @@ test('Compares two objects with different nested wobbly metadata to be true', ()
     expect(compareMetadata(object1, object2)).toBe(false);
     expect(compareMetadata(object2, object1)).toBe(false);
 });
+
+test('Ignores custom fields without a value, which the file selector leaves out', () => {
+    const stored = {"id": 1234, "customFields": [{"fieldId": 2, "title": "Campaign", "value": "Autumn"}]};
+    const fromApi = {"id": 1234, "customFields": [
+        {"fieldId": 1, "title": "Approved by", "value": null},
+        {"fieldId": 2, "title": "Campaign", "value": "Autumn"},
+        {"fieldId": 3, "title": "Region", "value": ""},
+    ]};
+    expect(compareMetadata(fromApi, stored)).toBe(true);
+    expect(compareMetadata(stored, fromApi)).toBe(true);
+});
