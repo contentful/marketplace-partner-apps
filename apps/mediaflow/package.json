@@ -1,5 +1,5 @@
 {
-  "name": "mediaflow-contentful",
+  "name": "mediaflow",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -25,7 +25,8 @@
     "lint": "tsc && eslint . --max-warnings 0",
     "test": "vitest run --coverage",
     "test:watch": "vitest",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "deploy": "contentful-app-scripts upload --ci --bundle-dir ./build --organization-id $DEFINITIONS_ORG_ID --definition-id 6D9PiJug78lE8j40rzh5Oo --token $CONTENTFUL_CMA_TOKEN"
   },
   "devDependencies": {
     "@contentful/app-scripts": "4.1.16",
