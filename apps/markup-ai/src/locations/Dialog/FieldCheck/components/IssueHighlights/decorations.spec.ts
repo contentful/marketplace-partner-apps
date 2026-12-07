@@ -45,7 +45,7 @@ describe("buildState", () => {
     const state = buildState(
       doc,
       [issue({ position: { start: 100, end: 100, sentence: "" }, original: "" })],
-      "plain"
+      "plain",
     );
     expect(Object.keys(state.items)).toHaveLength(0);
     expect(state.decos.find()).toHaveLength(0);
