@@ -9,6 +9,7 @@
     "add-locations": "contentful-app-scripts add-locations",
     "build": "npm run type-check && vite build",
     "create-app-definition": "contentful-app-scripts create-app-definition",
+    "deploy": "contentful-app-scripts upload --ci --bundle-dir ./build --organization-id ${DEFINITIONS_ORG_ID} --definition-id 772aa0yka2VSPsAHnvnQ7 --token ${CONTENTFUL_CMA_TOKEN}",
     "dev": "vite",
     "filter-openapi": "node scripts/filter-openapi.js",
     "format:check": "prettier . --check",
@@ -24,8 +25,7 @@
     "test:coverage": "vitest --run --coverage",
     "type-check": "tsc --project tsconfig.json --noEmit",
     "upload": "contentful-app-scripts upload --bundle-dir ./build",
-    "upload-ci": "contentful-app-scripts upload --ci --bundle-dir ./build --organization-id $CONTENTFUL_ORG_ID --definition-id $CONTENTFUL_APP_DEF_ID --token $CONTENTFUL_ACCESS_TOKEN",
-    "deploy": "contentful-app-scripts upload --ci --bundle-dir ./build --organization-id ${DEFINITIONS_ORG_ID} --definition-id 772aa0yka2VSPsAHnvnQ7 --token ${CONTENTFUL_CMA_TOKEN}"
+    "upload-ci": "contentful-app-scripts upload --ci --bundle-dir ./build --organization-id $CONTENTFUL_ORG_ID --definition-id $CONTENTFUL_APP_DEF_ID --token $CONTENTFUL_ACCESS_TOKEN"
   },
   "browserslist": {
     "production": [
@@ -63,6 +63,8 @@
     "@emotion/react": "11.14.0",
     "@emotion/styled": "11.14.1",
     "@floating-ui/dom": "^1.7.6",
+    "@lingui/core": "5.9.2",
+    "@lingui/message-utils": "5.9.2",
     "@markupai/format-offset-mapper": "^1.1.6",
     "@tanstack/react-query": "^4.43.0",
     "@tiptap/core": "^3.20.0",
