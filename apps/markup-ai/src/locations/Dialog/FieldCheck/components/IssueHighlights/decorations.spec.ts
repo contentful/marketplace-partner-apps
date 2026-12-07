@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { EditorState } from "@tiptap/pm/state";
-import { schema as basicSchema } from "@tiptap/pm/schema-basic";
+import { getSchema } from "@tiptap/core";
 import { DOMParser as ProseMirrorDOMParser } from "@tiptap/pm/model";
+import StarterKit from "@tiptap/starter-kit";
 import type { CortexIssueWithId } from "../../../../../agents/types";
 import { buildState } from "./decorations";
 
@@ -10,10 +10,8 @@ function docFromText(text: string) {
   const p = document.createElement("p");
   p.textContent = text;
   container.appendChild(p);
-  const state = EditorState.create({
-    doc: ProseMirrorDOMParser.fromSchema(basicSchema).parse(container),
-  });
-  return state.doc;
+  const schema = getSchema([StarterKit]);
+  return ProseMirrorDOMParser.fromSchema(schema).parse(container);
 }
 
 function issue(overrides: Partial<CortexIssueWithId> = {}): CortexIssueWithId {
@@ -47,7 +45,7 @@ describe("buildState", () => {
     const state = buildState(
       doc,
       [issue({ position: { start: 100, end: 100, sentence: "" }, original: "" })],
-      "plain",
+      "plain"
     );
     expect(Object.keys(state.items)).toHaveLength(0);
     expect(state.decos.find()).toHaveLength(0);

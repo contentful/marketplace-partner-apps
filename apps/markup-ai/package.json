@@ -40,6 +40,10 @@
     ]
   },
   "overrides": {
+    "@tiptap/react": {
+      "@tiptap/extension-bubble-menu": "3.30.5",
+      "@tiptap/extension-floating-menu": "3.30.5"
+    },
     "react": "$react",
     "react-dom": "$react-dom",
     "slate": "0.123.0",
@@ -67,11 +71,11 @@
     "@lingui/message-utils": "5.9.2",
     "@markupai/format-offset-mapper": "^1.1.6",
     "@tanstack/react-query": "^4.43.0",
-    "@tiptap/core": "^3.20.0",
-    "@tiptap/extension-code-block-lowlight": "^3.21.0",
-    "@tiptap/pm": "^3.22.0",
-    "@tiptap/react": "^3.22.3",
-    "@tiptap/starter-kit": "^3.22.3",
+    "@tiptap/core": "3.30.5",
+    "@tiptap/extension-code-block-lowlight": "3.30.5",
+    "@tiptap/pm": "3.30.5",
+    "@tiptap/react": "3.30.5",
+    "@tiptap/starter-kit": "3.30.5",
     "contentful-management": "11.74.0",
     "diff": "9.0.0",
     "dompurify": "3.4.13",
