@@ -118,7 +118,7 @@ describe("mapIssueToItem", () => {
         position: { start: 6, end: 11, sentence: "Hello world" },
       }),
       4,
-      "plain"
+      "plain",
     );
     expect(item).not.toBeNull();
     expect(item?.id).toBe("abc");
@@ -137,7 +137,7 @@ describe("mapIssueToItem", () => {
       doc,
       issue({ position: { start: 100, end: 100, sentence: "" }, original: "" }),
       0,
-      "plain"
+      "plain",
     );
     expect(item).toBeNull();
   });
@@ -186,7 +186,7 @@ describe("html-source offset mapping", () => {
       }),
       0,
       "html",
-      sourceText
+      sourceText,
     );
     expect(item).not.toBeNull();
     expect(doc.textBetween(item?.from ?? 0, item?.to ?? 0, "\n\n", "\n")).toBe("world");
