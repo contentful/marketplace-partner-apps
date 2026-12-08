@@ -1,24 +1,12 @@
 import { parseCommand } from './command';
-import {
-  DUPLICATE_REPLY,
-  WELCOME_BODY,
-  WELCOME_MARKER,
-  blockedReply,
-  hasBotMarker,
-  postedReply,
-  readyMarker,
-} from './comments';
+import { DUPLICATE_REPLY, WELCOME_BODY, WELCOME_MARKER, blockedReply, hasBotMarker, postedReply, readyMarker } from './comments';
 import { evaluateGate } from './gate';
 import { buildSlackPayload, changedApps } from './slack';
 import type { CommentEvent, PostToSlack, ReviewApi } from './types';
 
 export type ReadyForReviewResult = 'ignored' | 'duplicate' | 'blocked' | 'posted' | 'slack-failed';
 
-export async function handleReadyForReview(
-  api: ReviewApi,
-  postToSlack: PostToSlack,
-  event: CommentEvent
-): Promise<ReadyForReviewResult> {
+export async function handleReadyForReview(api: ReviewApi, postToSlack: PostToSlack, event: CommentEvent): Promise<ReadyForReviewResult> {
   const command = parseCommand(event.body);
   if (!command) return 'ignored';
 

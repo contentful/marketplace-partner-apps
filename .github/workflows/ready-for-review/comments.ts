@@ -11,18 +11,11 @@ export function hasBotMarker(comments: IssueCommentInfo[], marker: string): bool
   return comments.some((comment) => comment.userType === 'Bot' && comment.body.includes(marker));
 }
 
-export const DUPLICATE_REPLY =
-  'The review channel was already notified for this commit. Push new commits and comment `/ready-for-review` again to re-notify.';
+export const DUPLICATE_REPLY = 'The review channel was already notified for this commit. Push new commits and comment `/ready-for-review` again to re-notify.';
 
 export function blockedReply(failed: string[]): string {
   const list = failed.map((name) => `- \`${name}\``).join('\n');
-  return [
-    'Not posted to the review channel yet: these checks failed.',
-    '',
-    list,
-    '',
-    'Please fix them, then comment `/ready-for-review` again.',
-  ].join('\n');
+  return ['Not posted to the review channel yet: these checks failed.', '', list, '', 'Please fix them, then comment `/ready-for-review` again.'].join('\n');
 }
 
 export function postedReply(gate: GateResult, marker: string): string {

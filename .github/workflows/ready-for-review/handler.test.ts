@@ -2,14 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleReadyForReview, handleWelcome } from './handler';
 import { DUPLICATE_REPLY, WELCOME_MARKER, readyMarker } from './comments';
-import type {
-  ChecksSnapshot,
-  CommentEvent,
-  IssueCommentInfo,
-  PullInfo,
-  ReviewApi,
-  SlackPayload,
-} from './types';
+import type { ChecksSnapshot, CommentEvent, IssueCommentInfo, PullInfo, ReviewApi, SlackPayload } from './types';
 
 interface Fixture {
   pull: Partial<PullInfo>;

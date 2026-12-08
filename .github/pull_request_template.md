@@ -21,3 +21,7 @@
 ## Deployment
 
 <!-- (Optional) Are there any deployment-related tasks, concerns or risks we should be mindful of? -->
+
+## Requesting a review
+
+<!-- When this PR is ready, comment `/ready-for-review` (optionally followed by a short note) to notify the Contentful team. See "Requesting a review" in the README. -->

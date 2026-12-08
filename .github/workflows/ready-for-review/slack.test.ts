@@ -17,10 +17,7 @@ const base = {
 const serialize = (input: Parameters<typeof buildSlackPayload>[0]): string => JSON.stringify(buildSlackPayload(input));
 
 test('escapeSlack neutralizes mentions, links and ampersands', () => {
-  assert.equal(
-    escapeSlack('<!channel> <@U123> <http://x|click> a&b'),
-    '&lt;!channel&gt; &lt;@U123&gt; &lt;http://x|click&gt; a&amp;b'
-  );
+  assert.equal(escapeSlack('<!channel> <@U123> <http://x|click> a&b'), '&lt;!channel&gt; &lt;@U123&gt; &lt;http://x|click&gt; a&amp;b');
 });
 
 test('changedApps returns sorted unique app names under apps/', () => {

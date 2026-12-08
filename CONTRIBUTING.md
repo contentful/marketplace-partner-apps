@@ -123,6 +123,7 @@ Prettier runs automatically on staged files via `lint-staged` (triggered by the 
 - PRs require review and CI to pass before merge
 - Use **Conventional Commits** in PR titles — `release-please` reads these to determine version bumps
 - PR title format is enforced by `.github/workflows/pr-title-check.yml`
+- External fork PRs are surfaced to the review channel when the author comments `/ready-for-review` (`.github/workflows/ready-for-review.yml`, which reads the `SLACK_WEBHOOK_URL` repo secret). Maintainers then approve the CircleCI `apps-checks` job. Tests for the workflow logic: `npm run test:workflows`.
 
 ---
 
