@@ -1,5 +1,5 @@
 import { parseCommand } from './command';
-import { DUPLICATE_REPLY, WELCOME_BODY, WELCOME_MARKER, blockedReply, hasBotMarker, postedReply, readyMarker } from './comments';
+import { DUPLICATE_REPLY, SLACK_FAILED_REPLY, WELCOME_BODY, WELCOME_MARKER, blockedReply, hasBotMarker, postedReply, readyMarker } from './comments';
 import { evaluateGate } from './gate';
 import { buildSlackPayload, changedApps } from './slack';
 import type { CommentEvent, PostToSlack, ReviewApi } from './types';
@@ -39,7 +39,10 @@ export async function handleReadyForReview(api: ReviewApi, postToSlack: PostToSl
       gate,
     })
   );
-  if (!posted) return 'slack-failed';
+  if (!posted) {
+    await api.createComment(event.prNumber, SLACK_FAILED_REPLY);
+    return 'slack-failed';
+  }
 
   await api.createComment(event.prNumber, postedReply(gate, marker));
   await api.reactToComment(event.commentId, 'eyes');

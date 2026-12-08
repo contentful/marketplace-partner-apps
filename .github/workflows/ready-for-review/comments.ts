@@ -13,6 +13,9 @@ export function hasBotMarker(comments: IssueCommentInfo[], marker: string): bool
 
 export const DUPLICATE_REPLY = 'The review channel was already notified for this commit. Push new commits and comment `/ready-for-review` again to re-notify.';
 
+// Deliberately carries no marker, so the contributor can simply comment again.
+export const SLACK_FAILED_REPLY = "We couldn't notify the team just now. Please comment `/ready-for-review` again in a few minutes.";
+
 export function blockedReply(failed: string[]): string {
   const list = failed.map((name) => `- \`${name}\``).join('\n');
   return ['Not posted to the review channel yet: these checks failed.', '', list, '', 'Please fix them, then comment `/ready-for-review` again.'].join('\n');

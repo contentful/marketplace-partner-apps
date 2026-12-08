@@ -1,4 +1,6 @@
 export interface CheckRunInfo {
+  id: number;
+  appSlug: string;
   name: string;
   status: string;
   conclusion: string | null;

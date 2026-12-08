@@ -53,6 +53,8 @@ export function createReviewApi(github: GitHubClient, owner: string, repo: strin
 
       return {
         checkRuns: checkRuns.map((check) => ({
+          id: check.id,
+          appSlug: check.app?.slug ?? '',
           name: check.name,
           status: check.status,
           conclusion: check.conclusion,

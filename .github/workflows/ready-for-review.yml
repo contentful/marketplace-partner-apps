@@ -16,14 +16,16 @@ permissions:
   pull-requests: write
   issues: write
 
-concurrency:
-  group: ready-for-review-${{ github.event.issue.number }}
-  cancel-in-progress: false
-
 jobs:
   notify:
     name: Notify review channel
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Job-level on purpose: a workflow-level group is entered before the `if:` below is evaluated, so an
+    # unrelated comment on the PR could cancel a pending /ready-for-review run.
+    concurrency:
+      group: ready-for-review-${{ github.event.issue.number }}
+      cancel-in-progress: false
     if: >-
       github.event.issue.pull_request &&
       github.event.comment.user.type != 'Bot' &&

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleReadyForReview, handleWelcome } from './handler';
-import { DUPLICATE_REPLY, WELCOME_MARKER, readyMarker } from './comments';
+import { DUPLICATE_REPLY, SLACK_FAILED_REPLY, WELCOME_MARKER, readyMarker } from './comments';
 import type { ChecksSnapshot, CommentEvent, IssueCommentInfo, PullInfo, ReviewApi, SlackPayload } from './types';
 
 interface Fixture {
@@ -110,7 +110,7 @@ test('a marker written by a non-bot user does not suppress the post', async () =
 test('a failed check blocks: reply names it, no Slack post, no marker', async () => {
   const t = setup({
     checks: {
-      checkRuns: [{ name: 'Yamllint', status: 'completed', conclusion: 'failure' }],
+      checkRuns: [{ id: 1, appSlug: 'github-actions', name: 'Yamllint', status: 'completed', conclusion: 'failure' }],
       statuses: [],
       workflowRuns: [],
     },
@@ -151,11 +151,20 @@ test('a held first-time-contributor run still posts and the reply mentions maint
   assert.ok(JSON.stringify(t.slackPayloads[0]).includes('awaiting approval'));
 });
 
-test('slack-failed: no comment, no marker, no reaction', async () => {
+test('slack-failed: tells the contributor to retry, writes no marker, no reaction', async () => {
   const t = setup({ slackOk: false });
   assert.equal(await handleReadyForReview(t.api, t.postToSlack, event()), 'slack-failed');
-  assert.equal(t.created.length, 0);
+  assert.deepEqual(t.created, [SLACK_FAILED_REPLY]);
+  assert.ok(!t.created[0].includes('<!-- ready-for-review'));
   assert.equal(t.reactions.length, 0);
+});
+
+test('after a slack failure the contributor can retry and post', async () => {
+  const failing = setup({ slackOk: false });
+  await handleReadyForReview(failing.api, failing.postToSlack, event());
+  // the failure reply is a bot comment without a marker, so it must not count as "already notified"
+  const retry = setup({ comments: [{ body: failing.created[0], userType: 'Bot' }] });
+  assert.equal(await handleReadyForReview(retry.api, retry.postToSlack, event()), 'posted');
 });
 
 test('welcome posts once on a fork PR', async () => {

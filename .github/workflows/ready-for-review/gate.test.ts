@@ -5,7 +5,10 @@ import type { ChecksSnapshot, CheckRunInfo } from './types';
 
 const empty: ChecksSnapshot = { checkRuns: [], statuses: [], workflowRuns: [] };
 
-const run = (name: string, status: string, conclusion: string | null): CheckRunInfo => ({
+let nextId = 1;
+const run = (name: string, status: string, conclusion: string | null, appSlug = 'github-actions', id = nextId++): CheckRunInfo => ({
+  id,
+  appSlug,
   name,
   status,
   conclusion,
@@ -78,4 +81,49 @@ test('a failed check still blocks when CircleCI is also present', () => {
     checkRuns: [run('Yamllint', 'completed', 'failure'), run('ci/circleci: apps-checks', 'in_progress', null)],
   });
   assert.deepEqual(result.failed, ['Yamllint']);
+});
+
+test('a later successful run of the same check supersedes an earlier failure', () => {
+  // e.g. PR title fixed: the title-check workflow re-runs on "edited" and creates a second check run
+  const result = evaluateGate({
+    ...empty,
+    checkRuns: [run('check-title', 'completed', 'failure', 'github-actions', 10), run('check-title', 'completed', 'success', 'github-actions', 20)],
+  });
+  assert.deepEqual(result, { failed: [], awaitingApproval: [], pending: [] });
+});
+
+test('a later failure of the same check still blocks even if an earlier run passed', () => {
+  const result = evaluateGate({
+    ...empty,
+    checkRuns: [run('check-title', 'completed', 'success', 'github-actions', 10), run('check-title', 'completed', 'failure', 'github-actions', 20)],
+  });
+  assert.deepEqual(result.failed, ['check-title']);
+});
+
+test('an earlier in-progress run is superseded by a later completed one', () => {
+  const result = evaluateGate({
+    ...empty,
+    checkRuns: [run('Yamllint', 'in_progress', null, 'github-actions', 10), run('Yamllint', 'completed', 'success', 'github-actions', 20)],
+  });
+  assert.deepEqual(result, { failed: [], awaitingApproval: [], pending: [] });
+});
+
+test('same-named checks from different apps are not merged', () => {
+  const result = evaluateGate({
+    ...empty,
+    checkRuns: [run('Scan', 'completed', 'failure', 'app-a', 10), run('Scan', 'completed', 'success', 'app-b', 20)],
+  });
+  assert.deepEqual(result.failed, ['Scan']);
+});
+
+test('ignores the real CircleCI check run, identified by its app slug', () => {
+  const result = evaluateGate({
+    ...empty,
+    checkRuns: [
+      run('apps-ci-pipeline', 'completed', 'failure', 'circleci-checks'),
+      run('apps-ci-pipeline', 'in_progress', null, 'circleci-checks'),
+      run('apps-ci-pipeline', 'completed', 'action_required', 'circleci-checks'),
+    ],
+  });
+  assert.deepEqual(result, { failed: [], awaitingApproval: [], pending: [] });
 });
