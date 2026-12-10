@@ -240,6 +240,7 @@ export const useFindReplace = () => {
 
   return {
     state,
+    webappHostname: sdk.hostnames.webapp,
     updateState,
     resetState,
     updateFilters,
