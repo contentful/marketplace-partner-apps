@@ -16,6 +16,7 @@
     "prettier": "2.8.8"
   },
   "scripts": {
+    "test:workflows": "tsc --project .github/workflows/tsconfig.json && node --test .github/workflows/dist/ready-for-review/*.test.js",
     "test-apps": "lerna run test --concurrency=1 --stream --since main",
     "build-apps": "lerna run build --concurrency=1 --stream --since main",
     "build-apps:deploy": "lerna run build --concurrency=1 --stream",
