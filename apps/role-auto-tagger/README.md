@@ -155,9 +155,7 @@ This creates the app in **your** Contentful organization. Each step is safe to r
 
 - **Node 20.19 or newer, and npm 9 or newer.** Check with `node --version` and `npm --version`. CI
   for Contentful Marketplace apps runs Node 20, and the app is tested there.
-- **A copy of this repository.** It is public, so no access request is needed. Contentful maintains
-  its hosted version of the app separately; this directory is the open-source copy for deploying to
-  your own organization.
+- **A copy of this repository.** It is public, so no access request is needed.
 - **Rights to manage apps in your Contentful organization.**
 - **A CMA personal access token for yourself** with those rights, used by the setup scripts. This is
   a different token from the one the app uses in each space.
