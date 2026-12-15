@@ -59,27 +59,42 @@ const AuthContext = createContext<AuthContextType | null>(null);
 const RESTORE_RETRY_COOLDOWN_MS = 30000;
 
 /**
- * Auth0 error codes that say nothing about the stored session: the request never
- * got a verdict from Auth0, so the refresh token may still be good.
+ * A restore runs a second time only when the session in the shared cache was
+ * replaced while the first token request was in flight.
  */
-const TRANSIENT_AUTH_ERROR_CODES = new Set([
-  "timeout",
-  "request_error",
-  "too_many_requests",
-  "temporarily_unavailable",
-  "server_error",
-]);
+const MAX_RESTORE_ATTEMPTS = 2;
 
 /**
- * True when Auth0 answered the refresh and rejected the session (e.g.
- * `invalid_grant` for a revoked or unknown refresh token, `missing_refresh_token`).
- * Retrying such a session can never succeed. Errors without an Auth0 error code
- * (network failures) and the transient codes above are not terminal.
+ * The only Auth0 error codes that mean the stored session is gone for good:
+ * `invalid_grant` (Auth0 rejected the refresh token: revoked, expired or unknown)
+ * and `missing_refresh_token` (the SDK has no refresh token to send).
+ *
+ * This is an allowlist on purpose. Clearing the session deletes a refresh token
+ * that every frame shares, so a code we did not anticipate (an Auth0 outage
+ * answering 5xx, a rate limit, a timeout) must not be read as a rejection: it
+ * takes the cooldown path instead, which costs one token request per interval.
  */
+const TERMINAL_AUTH_ERROR_CODES = new Set(["invalid_grant", "missing_refresh_token"]);
+
+/** True when the error says the stored session can never be refreshed again. */
 function isTerminalAuthError(err: unknown): boolean {
   if (typeof err !== "object" || err === null || !("error" in err)) return false;
   const code = err.error;
-  return typeof code === "string" && !TRANSIENT_AUTH_ERROR_CODES.has(code);
+  return typeof code === "string" && TERMINAL_AUTH_ERROR_CODES.has(code);
+}
+
+/**
+ * Identifies the session currently in the Auth0 cache (by its raw ID token)
+ * without a network request. Null when there is none. The cache is shared by
+ * every location, so it can change while a token request is in flight.
+ */
+async function getCachedSessionId(auth0Client: Auth0Client): Promise<string | null> {
+  try {
+    const claims = await auth0Client.getIdTokenClaims();
+    return claims?.__raw ?? null;
+  } catch {
+    return null;
+  }
 }
 
 // Removed getAuthConfig function - now using useAppConfig hook
@@ -126,7 +141,11 @@ export function AuthProvider({ children }: Readonly<AuthProviderProps>) {
 
   // Helper: Restore authenticated session
   const restoreSession = useCallback(
-    (auth0Client: Auth0Client, mounted: boolean): Promise<void> => {
+    (
+      auth0Client: Auth0Client,
+      mounted: boolean,
+      { cacheOnly = false }: { cacheOnly?: boolean } = {},
+    ): Promise<void> => {
       if (restoreInFlightRef.current) {
         return restoreInFlightRef.current;
       }
@@ -146,49 +165,8 @@ export function AuthProvider({ children }: Readonly<AuthProviderProps>) {
         }
       };
 
-      // Helper: Stop a failed restore from being retried straight away. The Auth0
-      // SDK keeps its cached ID token and refresh token after a failed refresh, so
-      // `isAuthenticated()` stays true and every auth check would send the same
-      // dead refresh token again.
-      const handleRestoreFailure = async (err: unknown) => {
-        let auth0CacheCleared = false;
-        if (isTerminalAuthError(err)) {
-          try {
-            // Auth0 rejected the session: drop the SDK cache (no redirect in an
-            // embedded app) so `isAuthenticated()` turns false and the user is
-            // sent back to sign-in.
-            await auth0Client.logout({ openUrl: false });
-            auth0CacheCleared = true;
-          } catch (logoutErr) {
-            console.warn("[Auth] Failed to clear the rejected session:", logoutErr);
-          }
-        }
-        if (!auth0CacheCleared) {
-          // The cached session is still there (transient failure), so the auth
-          // check will want to restore it again: make it wait.
-          restoreRetryAfterRef.current = Date.now() + RESTORE_RETRY_COOLDOWN_MS;
-        }
-        clearSession();
-      };
-
-      const run = async () => {
-        let accessToken: string | null;
-        try {
-          accessToken = await auth0Client.getTokenSilently();
-        } catch (err) {
-          // Token fetch failed - token is expired or invalid
-          console.warn("[Auth] Failed to restore session, token may be expired:", err);
-          await handleRestoreFailure(err);
-          return;
-        }
-
-        // Only proceed if we successfully got a valid token
-        if (!accessToken) {
-          restoreRetryAfterRef.current = Date.now() + RESTORE_RETRY_COOLDOWN_MS;
-          clearSession();
-          return;
-        }
-
+      // Helper: Adopt a token the Auth0 SDK handed us
+      const applySession = async (accessToken: string) => {
         const userInfo = await auth0Client.getUser();
         restoreRetryAfterRef.current = 0;
         setApiKey(accessToken);
@@ -204,7 +182,99 @@ export function AuthProvider({ children }: Readonly<AuthProviderProps>) {
         }
       };
 
-      const inFlight = run().finally(() => {
+      // Helper: Restore during the cooldown. Reads the shared Auth0 cache and
+      // never sends a token request, so it is safe on every storage/focus event.
+      // It picks up a valid session another location has stored since our
+      // failure (a sign-in, or a refresh that finished there); on a miss it
+      // leaves the state and the cooldown as they are.
+      const restoreFromCache = async () => {
+        let cachedToken: string | undefined;
+        try {
+          cachedToken = await auth0Client.getTokenSilently({ cacheMode: "cache-only" });
+        } catch {
+          return;
+        }
+        if (cachedToken) {
+          await applySession(cachedToken);
+        }
+      };
+
+      // Helper: Stop a failed restore from being retried straight away. The Auth0
+      // SDK keeps its cached ID token and refresh token after a failed refresh, so
+      // `isAuthenticated()` stays true and every auth check would send the same
+      // dead refresh token again. Resolves to true when the restore should run
+      // again right now.
+      const handleRestoreFailure = async (
+        err: unknown,
+        sessionBefore: string | null,
+        canRetry: boolean,
+      ): Promise<boolean> => {
+        let auth0CacheCleared = false;
+        if (isTerminalAuthError(err)) {
+          // The rejection is about the session we sent. If another location has
+          // stored a different one meanwhile (the user signed in again while our
+          // request was in flight), clearing the cache would delete the new
+          // session: leave it alone and restore from it instead.
+          // (An emptied cache is not a new session: another frame already cleared
+          // the rejected one, and clearing it again is harmless.)
+          const sessionNow = await getCachedSessionId(auth0Client);
+          const sessionReplaced = sessionNow !== null && sessionNow !== sessionBefore;
+          if (sessionReplaced && canRetry) {
+            return true;
+          }
+          if (!sessionReplaced) {
+            try {
+              // Auth0 rejected the session: drop the SDK cache (no redirect in an
+              // embedded app) so `isAuthenticated()` turns false and the user is
+              // sent back to sign-in.
+              await auth0Client.logout({ openUrl: false });
+              auth0CacheCleared = true;
+            } catch (logoutErr) {
+              console.warn("[Auth] Failed to clear the rejected session:", logoutErr);
+            }
+          }
+        }
+        if (!auth0CacheCleared) {
+          // A session is still cached (transient failure, or a new session we
+          // must not delete), so the auth check will want to restore it again:
+          // make token requests wait. Cache-only restores stay allowed.
+          restoreRetryAfterRef.current = Date.now() + RESTORE_RETRY_COOLDOWN_MS;
+        }
+        clearSession();
+        return false;
+      };
+
+      const run = async () => {
+        for (let attempt = 1; attempt <= MAX_RESTORE_ATTEMPTS; attempt++) {
+          const sessionBefore = await getCachedSessionId(auth0Client);
+          let accessToken: string | null;
+          try {
+            accessToken = await auth0Client.getTokenSilently();
+          } catch (err) {
+            // Token fetch failed - token is expired or invalid
+            console.warn("[Auth] Failed to restore session, token may be expired:", err);
+            const retry = await handleRestoreFailure(
+              err,
+              sessionBefore,
+              attempt < MAX_RESTORE_ATTEMPTS,
+            );
+            if (retry) continue;
+            return;
+          }
+
+          // Only proceed if we successfully got a valid token
+          if (!accessToken) {
+            restoreRetryAfterRef.current = Date.now() + RESTORE_RETRY_COOLDOWN_MS;
+            clearSession();
+            return;
+          }
+
+          await applySession(accessToken);
+          return;
+        }
+      };
+
+      const inFlight = (cacheOnly ? restoreFromCache() : run()).finally(() => {
         restoreInFlightRef.current = null;
       });
       restoreInFlightRef.current = inFlight;
@@ -304,16 +374,18 @@ export function AuthProvider({ children }: Readonly<AuthProviderProps>) {
       try {
         const currentApiKey = getUserSettings().apiKey;
         const nowAuthenticated = await auth0Client.isAuthenticated();
-        // A restore that just failed without clearing the Auth0 cache must not be
-        // retried on every storage/focus event: wait for the cooldown.
-        const canRestore = Date.now() >= restoreRetryAfterRef.current;
+        // A restore that just failed without clearing the Auth0 cache must not
+        // send another token request on every storage/focus event. During the
+        // cooldown it may only read the shared cache, which is how this frame
+        // picks up a session another location has stored in the meantime.
+        const restoreOptions = { cacheOnly: Date.now() < restoreRetryAfterRef.current };
 
         setState((prevState) => {
           const wasAuthenticated = prevState.isAuthenticated;
 
           if (nowAuthenticated && !wasAuthenticated) {
             // User logged in from another location - trigger session restore
-            if (canRestore) void restoreSession(auth0Client, true);
+            void restoreSession(auth0Client, true, restoreOptions);
           } else if (!nowAuthenticated && wasAuthenticated) {
             // User logged out from another location - clear state
             return {
@@ -326,7 +398,7 @@ export function AuthProvider({ children }: Readonly<AuthProviderProps>) {
             };
           } else if (nowAuthenticated && !currentApiKey) {
             // Session exists but API key was cleared - restore it
-            if (canRestore) void restoreSession(auth0Client, true);
+            void restoreSession(auth0Client, true, restoreOptions);
           }
           return prevState;
         });

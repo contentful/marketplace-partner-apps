@@ -16,6 +16,7 @@ const mockAuthMethods = {
   getTokenSilently: vi.fn(),
   getTokenWithPopup: vi.fn(),
   getUser: vi.fn(),
+  getIdTokenClaims: vi.fn(),
   loginWithPopup: vi.fn(),
   logout: vi.fn(),
 };
@@ -28,6 +29,7 @@ vi.mock("@auth0/auth0-spa-js", () => {
       getTokenSilently = mockAuthMethods.getTokenSilently;
       getTokenWithPopup = mockAuthMethods.getTokenWithPopup;
       getUser = mockAuthMethods.getUser;
+      getIdTokenClaims = mockAuthMethods.getIdTokenClaims;
       loginWithPopup = mockAuthMethods.loginWithPopup;
       logout = mockAuthMethods.logout;
     },
@@ -251,9 +253,30 @@ describe("AuthContext", () => {
   });
 
   describe("failed session restore (refresh token retry loop)", () => {
+    type TokenOptions = { cacheMode?: string } | undefined;
+
     /** An Auth0 SDK `GenericError`-shaped rejection, e.g. `invalid_grant`. */
     const auth0Error = (code: string, description: string) =>
       Object.assign(new Error(description), { error: code, error_description: description });
+
+    /**
+     * Program `getTokenSilently` the way the SDK behaves: `networkResult` is what
+     * a real token request does, `cachedToken` what a `cache-only` read finds.
+     */
+    const mockTokenCalls = (
+      networkResult: () => Promise<string>,
+      cachedToken: () => string | undefined = () => undefined,
+    ) => {
+      mockAuthMethods.getTokenSilently.mockImplementation((options: TokenOptions) =>
+        options?.cacheMode === "cache-only" ? Promise.resolve(cachedToken()) : networkResult(),
+      );
+    };
+
+    /** Calls that would have sent a token request (everything but cache-only reads). */
+    const tokenRequests = () =>
+      (mockAuthMethods.getTokenSilently.mock.calls as [TokenOptions][]).filter(
+        ([options]) => options?.cacheMode !== "cache-only",
+      );
 
     /** Fire every trigger of the cross-location auth check and let it settle. */
     const fireAuthCheckTriggers = async () => {
@@ -281,57 +304,66 @@ describe("AuthContext", () => {
       expect(screen.getByTestId("authenticated")).toHaveTextContent("false");
     };
 
+    beforeEach(() => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      mockAuthMethods.getIdTokenClaims.mockResolvedValue({ __raw: "session-1" });
+      mockAuthMethods.getUser.mockResolvedValue({ email: "test@example.com" });
+    });
+
     afterEach(() => {
       vi.restoreAllMocks();
+      mockAuthMethods.getTokenSilently.mockReset();
+      mockAuthMethods.getIdTokenClaims.mockReset();
+      mockAuthMethods.logout.mockReset();
     });
 
-    it("clears the Auth0 cache and stops retrying when Auth0 rejects the refresh token", async () => {
-      vi.spyOn(console, "warn").mockImplementation(() => {});
-      // Like the real SDK: a rejected refresh leaves the cached ID token in place,
-      // so isAuthenticated() stays true until logout() clears the cache.
-      let auth0CacheCleared = false;
-      mockAuthMethods.isAuthenticated.mockImplementation(() => Promise.resolve(!auth0CacheCleared));
-      mockAuthMethods.logout.mockImplementation(() => {
-        auth0CacheCleared = true;
-        return Promise.resolve();
-      });
-      mockAuthMethods.getTokenSilently.mockRejectedValue(
-        auth0Error("invalid_grant", "Unknown or invalid refresh token."),
-      );
+    it.each(["invalid_grant", "missing_refresh_token"])(
+      "clears the Auth0 cache and stops retrying when the session is rejected (%s)",
+      async (code) => {
+        // Like the real SDK: a rejected refresh leaves the cached ID token in place,
+        // so isAuthenticated() stays true until logout() clears the cache.
+        let auth0CacheCleared = false;
+        mockAuthMethods.isAuthenticated.mockImplementation(() =>
+          Promise.resolve(!auth0CacheCleared),
+        );
+        mockAuthMethods.logout.mockImplementation(() => {
+          auth0CacheCleared = true;
+          return Promise.resolve();
+        });
+        mockTokenCalls(() => Promise.reject(auth0Error(code, "Unknown or invalid refresh token.")));
 
-      await renderAndWaitForSignedOut();
+        await renderAndWaitForSignedOut();
 
-      expect(mockAuthMethods.logout).toHaveBeenCalledWith({ openUrl: false });
-      expect(userSettings.clearAllUserSettings).toHaveBeenCalled();
+        expect(mockAuthMethods.logout).toHaveBeenCalledWith({ openUrl: false });
+        expect(userSettings.clearAllUserSettings).toHaveBeenCalled();
 
-      await fireAuthCheckTriggers();
-      await fireAuthCheckTriggers();
+        await fireAuthCheckTriggers();
+        await fireAuthCheckTriggers();
 
-      // Exactly one token request for one dead refresh token.
-      expect(mockAuthMethods.getTokenSilently).toHaveBeenCalledTimes(1);
-      expect(screen.getByTestId("authenticated")).toHaveTextContent("false");
-    });
+        // Exactly one token request for one dead refresh token.
+        expect(tokenRequests()).toHaveLength(1);
+        expect(screen.getByTestId("authenticated")).toHaveTextContent("false");
+      },
+    );
 
     it("keeps the Auth0 session on a transient failure and retries only after the cooldown", async () => {
-      vi.spyOn(console, "warn").mockImplementation(() => {});
       const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
       mockAuthMethods.isAuthenticated.mockResolvedValue(true);
-      mockAuthMethods.getTokenSilently.mockRejectedValue(new TypeError("Failed to fetch"));
+      mockTokenCalls(() => Promise.reject(new TypeError("Failed to fetch")));
 
       await renderAndWaitForSignedOut();
 
       // The refresh token may still be valid, so the session is not thrown away...
       expect(mockAuthMethods.logout).not.toHaveBeenCalled();
 
-      // ...but the still-cached session must not be retried on every event.
+      // ...but the still-cached session must not be sent again on every event.
       await fireAuthCheckTriggers();
       await fireAuthCheckTriggers();
-      expect(mockAuthMethods.getTokenSilently).toHaveBeenCalledTimes(1);
+      expect(tokenRequests()).toHaveLength(1);
 
       // Once the cooldown has passed, the next check retries and can recover.
       now.mockReturnValue(1_000_000 + 30_000);
-      mockAuthMethods.getTokenSilently.mockResolvedValue("recovered-token");
-      mockAuthMethods.getUser.mockResolvedValue({ email: "test@example.com" });
+      mockTokenCalls(() => Promise.resolve("recovered-token"));
       await act(async () => {
         globalThis.dispatchEvent(new Event("focus"));
         await Promise.resolve();
@@ -340,23 +372,97 @@ describe("AuthContext", () => {
       await waitFor(() => {
         expect(screen.getByTestId("authenticated")).toHaveTextContent("true");
       });
-      expect(mockAuthMethods.getTokenSilently).toHaveBeenCalledTimes(2);
+      expect(tokenRequests()).toHaveLength(2);
     });
 
-    it.each(["timeout", "too_many_requests"])(
-      "treats the Auth0 error code %s as transient",
-      async (code) => {
-        vi.spyOn(console, "warn").mockImplementation(() => {});
-        mockAuthMethods.isAuthenticated.mockResolvedValue(true);
-        mockAuthMethods.getTokenSilently.mockRejectedValue(auth0Error(code, code));
+    // Only the allowlisted codes end a session. Anything else, including codes
+    // we have never seen (an Auth0 outage answering 5xx), must keep the shared
+    // refresh token and take the cooldown path.
+    it.each([
+      "timeout",
+      "too_many_requests",
+      "request_error",
+      "service_unavailable",
+      "access_denied",
+      "Service Unavailable",
+    ])("does not sign the user out on the Auth0 error code %s", async (code) => {
+      mockAuthMethods.isAuthenticated.mockResolvedValue(true);
+      mockTokenCalls(() => Promise.reject(auth0Error(code, code)));
 
-        await renderAndWaitForSignedOut();
-        await fireAuthCheckTriggers();
+      await renderAndWaitForSignedOut();
+      await fireAuthCheckTriggers();
 
-        expect(mockAuthMethods.logout).not.toHaveBeenCalled();
+      expect(mockAuthMethods.logout).not.toHaveBeenCalled();
+      expect(tokenRequests()).toHaveLength(1);
+    });
+
+    it("picks up a session another location stored during the cooldown, without a token request", async () => {
+      vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+      mockAuthMethods.isAuthenticated.mockResolvedValue(true);
+      const sharedCache: { token?: string } = {};
+      mockTokenCalls(
+        () => Promise.reject(auth0Error("timeout", "Timeout")),
+        () => sharedCache.token,
+      );
+
+      await renderAndWaitForSignedOut();
+
+      // Still in the cooldown and nothing new in the cache: stay signed out.
+      await fireAuthCheckTriggers();
+      expect(screen.getByTestId("authenticated")).toHaveTextContent("false");
+
+      // Another location signs in (or finishes the refresh) and its storage
+      // event reaches this frame while the cooldown is still running.
+      sharedCache.token = "token-from-other-location";
+      await act(async () => {
+        globalThis.dispatchEvent(new StorageEvent("storage"));
+        await Promise.resolve();
+      });
+
+      await waitFor(() => {
+        expect(screen.getByTestId("authenticated")).toHaveTextContent("true");
+      });
+      expect(userSettings.setApiKey).toHaveBeenCalledWith("token-from-other-location");
+      expect(tokenRequests()).toHaveLength(1);
+    });
+
+    it("does not wipe a session another location stored while the rejected request was in flight", async () => {
+      mockAuthMethods.isAuthenticated.mockResolvedValue(true);
+      // The cache holds session-1 when the request starts and session-2 (a new
+      // sign-in from another location) by the time Auth0 rejects session-1.
+      let rejectStaleRequest: (err: unknown) => void = () => {};
+      mockAuthMethods.getIdTokenClaims.mockResolvedValue({ __raw: "session-1" });
+      mockAuthMethods.getTokenSilently
+        .mockImplementationOnce(
+          () =>
+            new Promise<string>((_resolve, reject) => {
+              rejectStaleRequest = reject;
+            }),
+        )
+        .mockResolvedValue("token-of-session-2");
+
+      render(
+        <AuthProvider>
+          <TestComponent />
+        </AuthProvider>,
+      );
+      await waitFor(() => {
         expect(mockAuthMethods.getTokenSilently).toHaveBeenCalledTimes(1);
-      },
-    );
+      });
+
+      mockAuthMethods.getIdTokenClaims.mockResolvedValue({ __raw: "session-2" });
+      await act(async () => {
+        rejectStaleRequest(auth0Error("invalid_grant", "Unknown or invalid refresh token."));
+        await Promise.resolve();
+      });
+
+      await waitFor(() => {
+        expect(screen.getByTestId("authenticated")).toHaveTextContent("true");
+      });
+      expect(mockAuthMethods.logout).not.toHaveBeenCalled();
+      expect(userSettings.clearAllUserSettings).not.toHaveBeenCalled();
+      expect(userSettings.setApiKey).toHaveBeenCalledWith("token-of-session-2");
+    });
 
     it("shares one token request between overlapping restore triggers", async () => {
       let resolveToken: (token: string) => void = () => {};
@@ -367,7 +473,6 @@ describe("AuthContext", () => {
             resolveToken = resolve;
           }),
       );
-      mockAuthMethods.getUser.mockResolvedValue({ email: "test@example.com" });
 
       render(
         <AuthProvider>
