@@ -155,8 +155,9 @@ This creates the app in **your** Contentful organization. Each step is safe to r
 
 - **Node 20.19 or newer, and npm 9 or newer.** Check with `node --version` and `npm --version`. CI
   for Contentful Marketplace apps runs Node 20, and the app is tested there.
-- **Access to this repository.**
-  - It is private, so ask its owner to add you.
+- **A copy of this repository.** It is public, so no access request is needed. Contentful maintains
+  its hosted version of the app separately; this directory is the open-source copy for deploying to
+  your own organization.
 - **Rights to manage apps in your Contentful organization.**
 - **A CMA personal access token for yourself** with those rights, used by the setup scripts. This is
   a different token from the one the app uses in each space.
@@ -164,8 +165,8 @@ This creates the app in **your** Contentful organization. Each step is safe to r
 ### 1. Get the code and install dependencies
 
 ```bash
-git clone https://github.com/<owner>/role-auto-tagger.git
-cd role-auto-tagger
+git clone https://github.com/contentful/marketplace-partner-apps.git
+cd marketplace-partner-apps/apps/role-auto-tagger
 npm install
 ```
 
