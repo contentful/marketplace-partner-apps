@@ -51,10 +51,12 @@ export type AuthContextType = {
 const AuthContext = createContext<AuthContextType | null>(null);
 
 /**
- * How long a failed session restore blocks the next automatic attempt when the
- * Auth0 cache could not be cleared (network error, timeout, rate limit). Matches
- * the periodic auth check, so a stuck session costs at most one token request
- * per interval instead of one per round trip.
+ * How long a failed session restore blocks further token requests while a
+ * session is still in the Auth0 cache (a failure that is not a rejection, or a
+ * session we must not or could not clear). Storage, focus and visibility events
+ * may send the next request once it has passed. It starts when the failed
+ * request returns, so the 30 s periodic auth check usually lands just inside
+ * it: a frame woken only by that check retries about every 60 s.
  */
 const RESTORE_RETRY_COOLDOWN_MS = 30000;
 

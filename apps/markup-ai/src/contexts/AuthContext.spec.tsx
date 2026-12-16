@@ -464,6 +464,67 @@ describe("AuthContext", () => {
       expect(userSettings.setApiKey).toHaveBeenCalledWith("token-of-session-2");
     });
 
+    it("stops after the second attempt when the cached session keeps being replaced", async () => {
+      mockAuthMethods.isAuthenticated.mockResolvedValue(true);
+      // Every rejected request finds a different session in the cache afterwards,
+      // so the cache is never ours to clear. The restore must still give up.
+      let sessionNumber = 1;
+      mockAuthMethods.getIdTokenClaims.mockImplementation(() =>
+        Promise.resolve({ __raw: `session-${String(sessionNumber)}` }),
+      );
+      mockTokenCalls(() => {
+        sessionNumber += 1;
+        return Promise.reject(auth0Error("invalid_grant", "Unknown or invalid refresh token."));
+      });
+
+      await renderAndWaitForSignedOut();
+
+      expect(tokenRequests()).toHaveLength(2);
+      // The session in the cache is not the one Auth0 rejected: keep it.
+      expect(mockAuthMethods.logout).not.toHaveBeenCalled();
+
+      // The cooldown is set, so auth checks send nothing more.
+      await fireAuthCheckTriggers();
+      await fireAuthCheckTriggers();
+      expect(tokenRequests()).toHaveLength(2);
+      expect(mockAuthMethods.logout).not.toHaveBeenCalled();
+    });
+
+    it("waits for the cooldown when the token request resolves without a token", async () => {
+      mockAuthMethods.isAuthenticated.mockResolvedValue(true);
+      mockTokenCalls(() => Promise.resolve(""));
+
+      await renderAndWaitForSignedOut();
+
+      expect(mockAuthMethods.logout).not.toHaveBeenCalled();
+      expect(userSettings.setApiKey).not.toHaveBeenCalled();
+
+      await fireAuthCheckTriggers();
+      await fireAuthCheckTriggers();
+      expect(tokenRequests()).toHaveLength(1);
+      expect(screen.getByTestId("authenticated")).toHaveTextContent("false");
+    });
+
+    it("falls back to the cooldown when the rejected session cannot be cleared", async () => {
+      // logout() fails, so the rejected session stays in the Auth0 cache and
+      // isAuthenticated() stays true: only the cooldown stops the next request.
+      mockAuthMethods.isAuthenticated.mockResolvedValue(true);
+      mockAuthMethods.logout.mockRejectedValue(new Error("storage unavailable"));
+      mockTokenCalls(() =>
+        Promise.reject(auth0Error("invalid_grant", "Unknown or invalid refresh token.")),
+      );
+
+      await renderAndWaitForSignedOut();
+
+      expect(mockAuthMethods.logout).toHaveBeenCalledTimes(1);
+
+      await fireAuthCheckTriggers();
+      await fireAuthCheckTriggers();
+      expect(tokenRequests()).toHaveLength(1);
+      expect(mockAuthMethods.logout).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId("authenticated")).toHaveTextContent("false");
+    });
+
     it("shares one token request between overlapping restore triggers", async () => {
       let resolveToken: (token: string) => void = () => {};
       mockAuthMethods.isAuthenticated.mockResolvedValue(true);
