@@ -105,14 +105,12 @@ async function updateToken(noCache = false): Promise<boolean> {
     if(!appDefinitionId) {
         throw new Error("The app definition id is missing from the SDK.");
     }
-    const spaceId = sdk.ids.space;
-    const environmentId = sdk.ids.environment;
-
+    // The space and environment are not sent: the backend reads them from the headers Contentful signs.
     const request = {
         method: 'POST',
         url: BACKEND_URL + "authenticate",
         headers: { "Content-Type": "application/json" } as Record<string, string>,
-        body: JSON.stringify({ spaceId, environmentId, noCache }),
+        body: JSON.stringify({ noCache }),
     };
 
     const { additionalHeaders } = await sdk.cma.appSignedRequest.create({ appDefinitionId: appDefinitionId }, {

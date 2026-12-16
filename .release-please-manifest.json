@@ -6,7 +6,7 @@
   "apps/cloudinary": "1.0.7",
   "apps/flexfields": "1.6.4",
   "apps/cloudinary2": "1.5.1",
-  "apps/global-find-replace": "0.2.7",
+  "apps/global-find-replace": "0.3.0",
   "apps/shopify": "2.3.1",
   "apps/surfer": "1.0.33",
   "apps/uploadcare": "1.0.29",
@@ -35,5 +35,6 @@
   "apps/launchdarkly": "1.1.0",
   "apps/markup-ai": "1.4.0",
   "apps/content-auditor": "1.0.1",
-  "apps/role-auto-tagger": "0.1.0"
+  "apps/role-auto-tagger": "0.1.0",
+  "apps/mediaflow": "1.0.0"
 }

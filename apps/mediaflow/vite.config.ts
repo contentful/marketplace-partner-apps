@@ -2,7 +2,7 @@
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 
-// Build targets: development, staging, app2, production (see .env.<mode>).
+// Build targets: development, staging, testing, afa, production (see .env.<mode>).
 // Production builds to build/, every other mode to build-<mode>/.
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');

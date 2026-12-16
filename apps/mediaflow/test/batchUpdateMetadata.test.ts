@@ -73,3 +73,21 @@ test('describes the result for the notification', () => {
     expect(describeMetadataUpdate({ updated: 0, unchanged: 0, missing: 1, failed: 1 })).toBe('1 field points to a file that no longer exists in Mediaflow. 1 field could not be saved.');
     expect(describeMetadataUpdate({ updated: 0, unchanged: 0, missing: 0, failed: 1 })).toBe('1 field could not be saved.');
 });
+
+test('leaves custom fields without a value out of the updated metadata', async () => {
+    const changed = field({ id: 1, isMediaflowAsset: true, name: 'Old name', customFields: [] });
+    const response = new Response(JSON.stringify([{ id: 1, name: 'New name', customFields: [
+        { fieldId: 1, title: 'Approved by', value: null },
+        { fieldId: 2, title: 'Campaign', value: 'Autumn' },
+        { fieldId: 3, title: 'Region', value: '' },
+        { fieldId: 4, title: 'Print run' },
+        { fieldId: 5, title: 'Reprints', value: 0 },
+    ] }]), { status: 200 });
+
+    await batchUpdateMetadata(sdk, [changed], deps(response));
+
+    expect((changed.getValue() as Record<string, unknown>).customFields).toEqual([
+        { fieldId: 2, title: 'Campaign', value: 'Autumn' },
+        { fieldId: 5, title: 'Reprints', value: 0 },
+    ]);
+});

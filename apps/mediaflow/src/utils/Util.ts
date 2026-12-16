@@ -29,6 +29,19 @@ export interface MetadataUpdateResult {
 
 const isObject = (value: unknown): value is JsonObject => typeof value === "object" && value !== null;
 
+const CUSTOM_FIELDS = "customFields";
+
+/**
+ * Leaves out custom fields without a value (missing, null or ""), as the file selector does when a file is picked,
+ * so stored and fetched metadata are comparable.
+ */
+function withoutEmptyCustomFields(key: string, value: unknown): unknown {
+  if(key !== CUSTOM_FIELDS || !Array.isArray(value)) {
+    return value;
+  }
+  return value.filter(field => !isObject(field) || (field.value !== "" && field.value != null));
+}
+
 /**
  * compares if two dates contains the same data in a non-recursive way with strict type comparision.
  *
@@ -103,8 +116,8 @@ export function compareMetadata(object1: JsonObject, object2: JsonObject): boole
 
     const wobbleKey = WOBBLE_FIELDS.get(key);
 
-    const actualValue1 = getWobbleValue(key, wobbleKey, object1);
-    const actualValue2 = getWobbleValue(key, wobbleKey, object2);
+    const actualValue1 = withoutEmptyCustomFields(key, getWobbleValue(key, wobbleKey, object1));
+    const actualValue2 = withoutEmptyCustomFields(key, getWobbleValue(key, wobbleKey, object2));
 
     if ((actualValue1 && !actualValue2) || (!actualValue1 && actualValue2)) {
       return false;
@@ -264,7 +277,7 @@ function getUpdatedData(oldData: JsonObject, newData: JsonObject): JsonObject {
     const wobbleField = WOBBLE_FIELDS.get(field);
 
     if(keyExists(wobbleField || field, newData)) {
-      resultObject[field] = getValue(wobbleField || field, newData);
+      resultObject[field] = withoutEmptyCustomFields(field, getValue(wobbleField || field, newData));
     } else {
       resultObject[field] = undefined;
     }

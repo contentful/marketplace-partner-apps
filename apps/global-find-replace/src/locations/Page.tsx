@@ -10,6 +10,7 @@ import { PAGE_SIZE_OPTIONS } from '../types';
 const FindReplaceApp: React.FC = () => {
   const {
     state,
+    webappHostname,
     updateState,
     resetState,
     updateFilters,
@@ -135,6 +136,7 @@ const FindReplaceApp: React.FC = () => {
               selectedCount={selectedCount}
               processedCount={state.processedCount}
               environment={state.environment}
+              webappHostname={webappHostname}
               onEntrySelectionChange={handleEntrySelection}
               onSelectAllChange={handleSelectAll}
             />

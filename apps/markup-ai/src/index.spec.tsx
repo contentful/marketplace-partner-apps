@@ -15,11 +15,49 @@ vi.mock("./components/LocalhostWarning/LocalhostWarning", () => ({
 }));
 
 describe("index.tsx", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.resetModules();
     document.body.innerHTML = '<div id="root"></div>';
     // Reset NODE_ENV to simulate non-development
     (process.env as unknown as Record<string, string>).NODE_ENV = "production";
+    const client = await import("react-dom/client");
+    (client as unknown as { __renderMock: { mockReset: () => void } }).__renderMock.mockReset();
+  });
+
+  it("initializes Lingui before rendering field editors", async () => {
+    const { i18n } = await import("@lingui/core");
+    expect(i18n.locale).toBe("");
+
+    const client = await import("react-dom/client");
+    const __renderMock = (
+      client as unknown as {
+        __renderMock: {
+          mock: { calls: Array<unknown[]> };
+          mockImplementationOnce: (fn: () => void) => void;
+        };
+      }
+    ).__renderMock;
+
+    __renderMock.mockImplementationOnce(() => {
+      expect(i18n.locale).toBe("en-US");
+      expect(
+        i18n._({
+          id: "FieldEditors.Reference.MissingEntityCard.DefaultMessage",
+          message: "Content missing or inaccessible",
+        }),
+      ).toBe("Content missing or inaccessible");
+      expect(
+        i18n._({
+          id: "test.plural",
+          message: "{count, plural, one {# item} other {# items}}",
+          values: { count: 2 },
+        }),
+      ).toBe("2 items");
+    });
+
+    await import("./index");
+
+    expect(__renderMock.mock.calls).toHaveLength(1);
   });
 
   it("renders app when not in top window or not development", async () => {

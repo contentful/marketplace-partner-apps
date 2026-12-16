@@ -14,6 +14,7 @@ interface ResultsTableProps {
   selectedCount: number;
   processedCount: number;
   environment: string;
+  webappHostname: string;
   onEntrySelectionChange: (entryId: string) => void;
   onSelectAllChange: (checked: boolean) => void;
 }
@@ -27,6 +28,7 @@ export const ResultsTable: React.FC<ResultsTableProps> = ({
   selectedCount,
   processedCount,
   environment,
+  webappHostname,
   onEntrySelectionChange,
   onSelectAllChange,
 }) => {
@@ -78,7 +80,7 @@ export const ResultsTable: React.FC<ResultsTableProps> = ({
               <TextLink
                 icon={<ExternalLinkIcon />}
                 alignIcon="end"
-                href={`https://app.contentful.com/spaces/${spaceId}/environments/${environment}/entries/${field.entryId}`}
+                href={`https://${webappHostname}/spaces/${spaceId}/environments/${environment}/entries/${field.entryId}`}
                 target="_blank"
                 rel="noopener noreferrer">
                 {field.entryTitle}

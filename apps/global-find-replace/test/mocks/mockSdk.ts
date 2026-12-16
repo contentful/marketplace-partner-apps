@@ -10,6 +10,9 @@ const mockSdk: any = {
   ids: {
     app: 'test-app',
   },
+  hostnames: {
+    webapp: 'app.contentful.com',
+  },
   locales: {
     names: {
       'en-US': 'English (United States)',
