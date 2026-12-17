@@ -33,25 +33,19 @@ describe("userSettings", () => {
     expect(getUserSettings().apiKey).toBeNull();
   });
 
-  it("dispatches a storage event when setApiKey runs so cross-location sync can react", () => {
+  // Other locations are separate frames and get the browser's own storage event.
+  // A synthetic one on this window re-enters AuthContext's auth check, which is
+  // how a single failed session restore became an endless token-refresh loop.
+  it("does not dispatch a storage event on its own window when the apiKey changes", () => {
     const listener = vi.fn();
     globalThis.addEventListener("storage", listener);
 
     setApiKey("token-123");
-    expect(listener).toHaveBeenCalledTimes(1);
-
     setApiKey(null);
-    expect(listener).toHaveBeenCalledTimes(2);
-
-    globalThis.removeEventListener("storage", listener);
-  });
-
-  it("dispatches a storage event when clearAllUserSettings runs", () => {
-    const listener = vi.fn();
-    globalThis.addEventListener("storage", listener);
-
+    setApiKey("token-456");
     clearAllUserSettings();
-    expect(listener).toHaveBeenCalledTimes(1);
+
+    expect(listener).not.toHaveBeenCalled();
 
     globalThis.removeEventListener("storage", listener);
   });

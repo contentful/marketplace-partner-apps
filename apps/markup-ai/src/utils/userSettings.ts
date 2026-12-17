@@ -15,6 +15,11 @@ export function getUserSettings(): UserSettings {
   };
 }
 
+// Neither writer dispatches a `storage` event on its own window. The browser
+// already delivers a real one to every other same-origin frame (the other
+// Contentful locations), and this window updates its own state directly. A
+// synthetic event here re-entered the auth check in AuthContext and turned one
+// failed session restore into an endless retry loop.
 export function setApiKey(apiKey: string | null) {
   if (typeof globalThis === "undefined") return;
   if (apiKey) {
@@ -22,19 +27,9 @@ export function setApiKey(apiKey: string | null) {
   } else {
     localStorage.removeItem(STORAGE_KEYS.apiKey);
   }
-  dispatchStorageEvent();
 }
 
 export function clearAllUserSettings() {
   if (typeof globalThis === "undefined") return;
   localStorage.removeItem(STORAGE_KEYS.apiKey);
-  dispatchStorageEvent();
-}
-
-function dispatchStorageEvent() {
-  try {
-    globalThis.dispatchEvent(new StorageEvent("storage"));
-  } catch {
-    // no-op
-  }
 }
