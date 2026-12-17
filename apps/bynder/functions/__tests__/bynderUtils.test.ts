@@ -8,6 +8,7 @@ global.fetch = mockFetch;
 import {
   getBynderAccessToken,
   getAsset,
+  getAssetStreamingLinks,
   getAssetUsage,
   createAssetUsage,
   deleteAssetUsage,
@@ -869,6 +870,38 @@ describe('bynderUtils', () => {
 
       const expectedUrl = baseUrl + '/api/v4/media';
       expect(expectedUrl).toBe('https://test-domain.bynder.com/api/v4/media');
+    });
+  });
+
+  describe('getAssetStreamingLinks', () => {
+    const bynderURL = 'https://test-domain.bynder.com/';
+
+    test('calls public-links with a lowercase standard UUID and maps embed_code to embedCode', async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ hls: 'https://x/play-hls2.m3u8', dash: 'https://x/play-dash.mpd', embed_code: '<div></div>' }),
+      } as Response);
+
+      const links = await getAssetStreamingLinks(bynderURL, 'mock_token', '0C390AC8-B6AC-4FE3-91C96B462AA06409');
+
+      expect(links).toEqual({ hls: 'https://x/play-hls2.m3u8', dash: 'https://x/play-dash.mpd', embedCode: '<div></div>' });
+      expect(mockFetch).toHaveBeenCalledWith(
+        'https://test-domain.bynder.com/api/1/assets/0c390ac8-b6ac-4fe3-91c9-6b462aa06409/public-links',
+        { headers: { Authorization: 'Bearer mock_token', accept: 'application/json' } }
+      );
+    });
+
+    test('returns {} when Bynder has no streaming links (404)', async () => {
+      mockFetch.mockResolvedValueOnce({ ok: false, status: 404 } as Response);
+      expect(await getAssetStreamingLinks(bynderURL, 'mock_token', 'id')).toEqual({});
+    });
+
+    test('returns null on other failures so stored links are kept', async () => {
+      mockFetch.mockResolvedValueOnce({ ok: false, status: 403 } as Response);
+      expect(await getAssetStreamingLinks(bynderURL, 'mock_token', 'id')).toBeNull();
+      mockFetch.mockRejectedValueOnce(new Error('network'));
+      expect(await getAssetStreamingLinks(bynderURL, 'mock_token', 'id')).toBeNull();
     });
   });
 

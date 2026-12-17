@@ -1,4 +1,4 @@
-import { BynderResponse, BynderAuthConfig, TokenCacheEntry, BynderTokenResponse, Asset, BynderAssetUsageResponse } from '../types';
+import { BynderResponse, BynderAuthConfig, TokenCacheEntry, BynderTokenResponse, Asset, BynderAssetUsageResponse, StreamingLinks } from '../types';
 
 /**
  * Bynder base endpoints and other constants.
@@ -317,6 +317,31 @@ export const deleteAssetUsage = async (bynderURL: string, token: string, assetId
       error: error as Object,
     };
     return errorResponse;
+  }
+};
+
+/**
+ * Fetch Adaptive Video Streaming links (HLS, DASH, embed code) for a video asset.
+ * GET /api/1/assets/{id}/public-links expects a lowercase 8-4-4-4-12 UUID and returns
+ * { hls, dash, embed_code }; it 404s when the video is not public or AVS is off.
+ *
+ * @returns the links (embed_code mapped to embedCode), {} when Bynder has none (404),
+ *   or null on any other failure so callers can keep what they already have.
+ */
+export const getAssetStreamingLinks = async (bynderURL: string, token: string, assetId: string): Promise<StreamingLinks | null> => {
+  const url = `${bynderURL.replace(/\/$/, '')}/api/1/assets/${normalizeAssetId(assetId)}/public-links`;
+  try {
+    const res = await fetch(url, { headers: { Authorization: `Bearer ${token}`, accept: 'application/json' } });
+    if (res.status === 404) return {};
+    if (!res.ok) {
+      console.warn(`Bynder public-links returned ${res.status} for asset ${assetId}`);
+      return null;
+    }
+    const { hls, dash, embed_code } = (await res.json()) as { hls?: string; dash?: string; embed_code?: string };
+    return { dash, hls, embedCode: embed_code };
+  } catch (error) {
+    console.warn(`Bynder public-links request failed for asset ${assetId}:`, error);
+    return null;
   }
 };
 

@@ -1,5 +1,5 @@
 import { Asset } from '../types';
-import { getAsset, getBynderAccessToken } from './bynderUtils';
+import { getAsset, getAssetStreamingLinks, getBynderAccessToken } from './bynderUtils';
 import { BynderAuthConfig } from '../types';
 import { transformAsset } from '../../utils/transformAsset';
 
@@ -35,7 +35,14 @@ export async function refreshSingleAsset(config: BynderAuthConfig, assetId: stri
     const response = await getAsset(config.bynderURL, accessToken, assetId);
 
     if (response.status === 200 && response.data) {
-      return transformApiAssetToStoredFormat(response.data as Asset, existingAsset);
+      const apiAsset = response.data as Asset;
+      // The media API has no streaming links, so fetch them separately for videos.
+      // null (request failed) leaves apiAsset.streamingLinks unset, which keeps the stored value.
+      if (String(apiAsset.type).toLowerCase() === 'video') {
+        const links = await getAssetStreamingLinks(config.bynderURL, accessToken, assetId);
+        if (links) apiAsset.streamingLinks = links;
+      }
+      return transformApiAssetToStoredFormat(apiAsset, existingAsset);
     }
 
     const detail = response.error ? `Error: ${JSON.stringify(response.error)}` : `Status ${response.status}`;

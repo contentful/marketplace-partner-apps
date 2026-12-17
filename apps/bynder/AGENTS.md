@@ -30,7 +30,7 @@ apps/bynder/
 
 ## Sharp Edges & Invariants
 
-- **Bynder Compact View SDK**: Bynder's asset picker is loaded via a `<script>` tag pointing to Bynder's CDN (`bynder-compactview-5-latest.js`). This is a third-party script — CSP must allow it. The picker URL and version are defined as constants in `src/index.jsx`.
+- **Bynder Compact View SDK**: Bynder's asset picker is loaded via a `<script>` tag pointing to Bynder's CDN (`bynder-compactview-6-latest.js`). This is a third-party script — CSP must allow it. The picker URL and version are defined as constants in `src/index.jsx`.
 - **`FIELDS_TO_PERSIST`**: only the fields listed in this constant (from `src/utils/constants`) are stored in the Contentful field value. Changing this list changes the stored data schema — existing field data will have the old fields and missing new ones.
 - **`transformAsset`**: in `src/utils/transformAsset.js` — converts Bynder asset objects to the format `dam-app-base` expects. Any changes to Bynder's asset API response shape require updating this transformer.
 - **JSX in `src/index.jsx`** — the main entrypoint uses JSX, not TSX. The Sidebar is TSX. Don't mix them carelessly.
@@ -39,5 +39,5 @@ apps/bynder/
 ## Never / Always
 
 - **Never** change `FIELDS_TO_PERSIST` without a data migration plan for existing stored values.
-- **Never** change the Bynder SDK version (`bynder-compactview-5-latest.js`) without testing the full picker flow.
+- **Never** change the Bynder SDK version (`bynder-compactview-6-latest.js`) without testing the full picker flow.
 - **Always** update `transformAsset` when Bynder's asset response shape changes.
