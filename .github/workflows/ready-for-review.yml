@@ -1,0 +1,56 @@
+---
+name: 'Ready for Review'
+
+# Runs from the default branch with repo secrets. It must never check out or execute
+# code from the pull request: it only reads PR metadata through the GitHub API.
+'on':
+  issue_comment:
+    types:
+      - created
+
+permissions:
+  contents: read
+  checks: read
+  statuses: read
+  actions: read
+  pull-requests: write
+  issues: write
+
+jobs:
+  notify:
+    name: Notify review channel
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Job-level on purpose: a workflow-level group is entered before the `if:` below is evaluated, so an
+    # unrelated comment on the PR could cancel a pending /ready-for-review run.
+    concurrency:
+      group: ready-for-review-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    # Only the PR author's own comment starts a job. author_association is deliberately not used: the people
+    # this serves are external (NONE, CONTRIBUTOR, FIRST_TIME_CONTRIBUTOR), so a collaborators-only check would
+    # defeat the feature. The handler re-checks everything anyway (open, non-draft, fork PR, PR author).
+    if: >-
+      github.event.issue.pull_request &&
+      github.event.comment.user.type != 'Bot' &&
+      github.event.comment.user.login == github.event.issue.user.login &&
+      contains(github.event.comment.body, '/ready-for-review')
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f  # v6.3.0
+        with:
+          node-version: 20
+          cache: 'npm'
+      - name: Install Dependencies
+        run: npm ci
+      - name: Compile TypeScript
+        # compilation is necessary because github-script does not support ts
+        run: npx tsc --project .github/workflows/tsconfig.json
+      - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd  # v8.0.0
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        with:
+          script: |
+            const { run } = require('./.github/workflows/dist/ready-for-review/index');
+            await run({ github, ctx: context, ghCore: core });

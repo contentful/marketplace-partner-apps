@@ -51,7 +51,7 @@ After a new app has been introduced into the repo, the Contentful team will make
 
 ### Committing and updating your repo
 
-When you are ready to submit your app to the [marketplace apps repo](https://github.com/contentful/marketplace-partner-apps), clone the repo locally, create a new branch with a name that follows Conventional Commits standards (see below) for the app/changes you are introducing, and create a pull-request against the `main` branch. A Contentful team member will review your PR soon and let you know if any changes or clarifications are needed. To ensure the fastest approval time on your PR, make sure you:
+When you are ready to submit your app to the [marketplace apps repo](https://github.com/contentful/marketplace-partner-apps), clone the repo locally, create a new branch with a name that follows Conventional Commits standards (see below) for the app/changes you are introducing, and create a pull-request against the `main` branch. When your PR is ready, request a review (see [Requesting a review](#requesting-a-review)). A Contentful team member will then review it and let you know if any changes or clarifications are needed. To ensure the fastest approval time on your PR, make sure you:
 
 - PR titles must confirm to the [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/#summary) standard. (A Github Action will emit a failing status check if your PR title does not match). If you are introducing a new app, please use the type `feat`.
 - **Commit messages are public!** We highly recommend following standards for [good commit messages](https://github.com/googleapis/release-please#how-should-i-write-my-commits). Commit messages are automatically pulled into your app's changelog for each release and should be clear and understandable to the end user.
@@ -61,6 +61,17 @@ When you are ready to submit your app to the [marketplace apps repo](https://git
 - Ensure your changes are wholly contained within your app's folder, and do not make alterations to other folders or the root level. If you have need for root-level changes, please create an issue instead.
 - Prevent / reduce references to external resources and code. The `marketplace-partner-apps` is intended to be open and transparent and any external resources will be _highly_ scrutinized.
 - Submit the [Contentful Marketplace Listing Questionnaire](https://contentful.typeform.com/to/fHkaviJq) if you haven't already.
+
+### Requesting a review
+
+When your PR is ready for review, comment `/ready-for-review` on it. You can add a short note on the same line, for example `/ready-for-review adds the new Foo app, please check the manifest`. Only the first line is used, up to 200 characters, and it is shown as plain text.
+
+- Only the author of a PR opened from a fork can use the command.
+- The Contentful team is notified unless an automated GitHub check (PR title, YAML lint) has failed. If one has, a bot replies on your PR with what failed. Fix it and comment again.
+- If this is your first contribution to the repo, GitHub holds your workflow runs until a maintainer approves them. That does not block the notification: the team is told and will approve them along with the CircleCI job.
+- After the team is notified, a maintainer reviews the PR and approves the CircleCI `apps-checks` build and test job. That job needs manual approval for fork PRs, so it will not run before you request a review.
+- One notification is sent per commit. If you push new commits, comment `/ready-for-review` again to re-notify.
+- The PR is public, so do not put secrets or private links in your note.
 
 ### Keeping dependencies up to date
 
