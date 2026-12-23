@@ -52,7 +52,7 @@ export const useFindReplace = () => {
         locale: locales[0] || '',
         contentTypes,
         spaceId: sdk.ids.space,
-        environment: sdk.ids.environment,
+        environment: sdk.ids.environmentAlias ?? sdk.ids.environment,
       }));
     };
 
