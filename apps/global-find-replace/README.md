@@ -2,6 +2,8 @@
 
 This app is designed to help content editors find and replace values across all content types and fields in their Contentful space.
 
+Result links open entries in the current environment alias when one is in use, or in the environment otherwise.
+
 This project was bootstrapped with [Create Contentful App](https://github.com/contentful/create-contentful-app).
 
 ## How to use
