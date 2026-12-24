@@ -14,7 +14,7 @@ resources:
     - repository: infra-templates
       type: git
       name: Infra_Pipelines-templates-dev
-      ref: refs/tags/1.0.8
+      ref: refs/tags/1.0.15
 
 extends:
   template: azure-pipelines/gab-extensions/pipeline.yml@infra-templates
